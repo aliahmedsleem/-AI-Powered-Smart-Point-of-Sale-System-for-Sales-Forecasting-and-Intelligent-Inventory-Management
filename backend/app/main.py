@@ -17,6 +17,8 @@ from .schemas import CheckoutRequest, ProductCreate, ProductOut, SaleOut
 
 from .inventory import router as inventory_router, StockMovement
 
+from .purchasing import router as purchasing_router
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Aster Smart POS API", version="0.1.0")
@@ -30,6 +32,7 @@ app.add_middleware(
 
 
 app.include_router(inventory_router)
+app.include_router(purchasing_router)
 
 @app.get("/api/health")
 def health():
