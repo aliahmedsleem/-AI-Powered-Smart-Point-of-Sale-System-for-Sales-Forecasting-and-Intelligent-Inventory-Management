@@ -37,4 +37,8 @@ def test_recursive_seasonal():
     p=forecast("seasonal_naive",None,d,cal,14)
     np.testing.assert_allclose(p.units,np.tile(np.arange(63,70),2))
     assert len(p)==14
-    with pytest.raises(ValueError): forecast("seasonal_naive",None,d,cal.iloc[:2],14)
+    extended=forecast("seasonal_naive",None,d,cal.iloc[:2],14)
+    np.testing.assert_allclose(extended.units,p.units)
+    assert len(forecast("tsb",None,d,cal.iloc[:2],14))==14
+    with pytest.raises(ValueError,match="Calendar missing"):
+        forecast("xgboost",None,d,cal.iloc[:0],14)
