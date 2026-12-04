@@ -13,7 +13,7 @@ def metrics(y,p):
     return {"MAE":float(mean_absolute_error(y,p)),"RMSE":float(np.sqrt(mean_squared_error(y,p))),"WAPE":float(np.abs(y-p).sum()/np.abs(y).sum()) if np.abs(y).sum() else None,"bias":float(np.mean(p-y))}
 
 def recursive(model,history,days):
-    history=history.copy()
+    history=history.sort_values(['series_id','date']).groupby('series_id',group_keys=False).tail(28).copy()
     output=[]
     for date in days:
         latest=history.groupby("series_id").tail(1)
@@ -23,7 +23,7 @@ def recursive(model,history,days):
         rows=rows[rows.date==date].copy()
         rows["units"]=np.maximum(0,model.predict_history(history,rows.series_id) if hasattr(model,'predict_history') else model.predict(rows[FEATURES]) if model is not None else rows.lag_7)
         output.append(rows[["series_id","date","units"]])
-        history=pd.concat([history,output[-1]],ignore_index=True)
+        history=pd.concat([history,output[-1]],ignore_index=True).groupby('series_id',group_keys=False).tail(28)
     return pd.concat(output,ignore_index=True)
 
 def train(csv,output,horizon=30,lstm=False,epochs=15):
@@ -35,7 +35,6 @@ def train(csv,output,horizon=30,lstm=False,epochs=15):
     training=raw[raw.date<val_start]
     if training.groupby("series_id").size().min()<56 or training.empty:
         raise ValueError("Insufficient history")
-    features=make_features(training)
     models={"seasonal_naive":None,"random_forest":RandomForestRegressor(n_estimators=100,min_samples_leaf=3,n_jobs=-1,random_state=42),"xgboost":XGBRegressor(n_estimators=250,max_depth=6,learning_rate=.05,n_jobs=4,random_state=42)}
     if lstm:
         from lstm_model import LSTMForecaster
@@ -54,8 +53,10 @@ def train(csv,output,horizon=30,lstm=False,epochs=15):
         return metrics(joined.units_actual,joined.units_pred)
     scores={}
     for name,model in models.items():
+        print(f'Training {name}',flush=True)
         fit(model,training)
         scores[name]=evaluate(model,training,val_start)
+        print(name,scores[name],flush=True)
     best=min(scores,key=lambda n:scores[n]["MAE"])
     pretest=raw[raw.date<test_start]
     model=models[best]
