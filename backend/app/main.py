@@ -15,6 +15,8 @@ from .database import Base, engine, get_db
 from .models import Product, Sale, SaleItem
 from .schemas import CheckoutRequest, ProductCreate, ProductOut, SaleOut
 
+from .inventory import router as inventory_router, StockMovement
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Aster Smart POS API", version="0.1.0")
@@ -26,6 +28,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+app.include_router(inventory_router)
 
 @app.get("/api/health")
 def health():
@@ -74,6 +78,7 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
         if changed.rowcount != 1:
             db.rollback()
             raise HTTPException(status_code=409, detail=f'Insufficient stock for {product.name}')
+        db.add(StockMovement(product_id=product_id, quantity=-quantity, reason='POS sale'))
         line_total = product.price * quantity
         sale.total += line_total
         sale.items.append(SaleItem(
