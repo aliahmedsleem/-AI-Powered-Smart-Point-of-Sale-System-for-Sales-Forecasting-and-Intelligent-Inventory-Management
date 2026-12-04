@@ -31,8 +31,13 @@ def forecast(name,model,history,calendar,horizon):
     output=[]
     cal=calendar.set_index("date")
     for date in pd.date_range(history.date.max()+pd.Timedelta(days=1),periods=horizon):
-        if date not in cal.index: raise ValueError(f"Calendar missing {date}")
-        c=cal.loc[date]
+        if date not in cal.index:
+            if name not in ("seasonal_naive","croston_sba","tsb"):
+                raise ValueError(f"Calendar missing {date}; contextual model requires future calendar coverage")
+            # These baselines do not consume calendar covariates.
+            c={"event_name_1":"None","event_name_2":"None","snap_CA":0,"snap_TX":0,"snap_WI":0}
+        else:
+            c=cal.loc[date]
         future=last.copy()
         future["date"]=date
         future["units"]=0.
