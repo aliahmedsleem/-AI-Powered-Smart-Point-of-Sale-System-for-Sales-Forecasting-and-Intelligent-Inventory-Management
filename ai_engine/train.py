@@ -21,12 +21,13 @@ def recursive(model,history,days):
         combined=pd.concat([history,future],ignore_index=True)
         rows=make_features(combined)
         rows=rows[rows.date==date].copy()
-        rows["units"]=np.maximum(0,model.predict(rows[FEATURES]) if model is not None else rows.lag_7)
+        rows["units"]=np.maximum(0,model.predict_history(history,rows.series_id) if hasattr(model,'predict_history') else model.predict(rows[FEATURES]) if model is not None else rows.lag_7)
         output.append(rows[["series_id","date","units"]])
         history=pd.concat([history,output[-1]],ignore_index=True)
     return pd.concat(output,ignore_index=True)
 
-def train(csv,output,horizon=30):
+def train(csv,output,horizon=30,lstm=False,epochs=15):
+    if horizon not in (7,14,30): raise ValueError('Invalid horizon')
     raw=validate(pd.read_csv(csv))
     end=raw.date.max()
     test_start=end-pd.Timedelta(days=horizon-1)
@@ -36,6 +37,13 @@ def train(csv,output,horizon=30):
         raise ValueError("Insufficient history")
     features=make_features(training)
     models={"seasonal_naive":None,"random_forest":RandomForestRegressor(n_estimators=100,min_samples_leaf=3,n_jobs=-1,random_state=42),"xgboost":XGBRegressor(n_estimators=250,max_depth=6,learning_rate=.05,n_jobs=4,random_state=42)}
+    if lstm:
+        from lstm_model import LSTMForecaster
+        models['lstm']=LSTMForecaster(epochs=epochs)
+    def fit(model,history):
+        if hasattr(model,'fit_history'): model.fit_history(history)
+        elif model is not None:
+            f=make_features(history);model.fit(f[FEATURES],f.units)
     def evaluate(model,history,start):
         dates=pd.date_range(start,periods=horizon)
         pred=recursive(model,history,dates)
@@ -46,16 +54,14 @@ def train(csv,output,horizon=30):
         return metrics(joined.units_actual,joined.units_pred)
     scores={}
     for name,model in models.items():
-        if model is not None: model.fit(features[FEATURES],features.units)
+        fit(model,training)
         scores[name]=evaluate(model,training,val_start)
     best=min(scores,key=lambda n:scores[n]["MAE"])
     pretest=raw[raw.date<test_start]
     model=models[best]
-    if model is not None:
-        f=make_features(pretest);model.fit(f[FEATURES],f.units)
+    fit(model,pretest)
     test=evaluate(model,pretest,test_start)
-    if model is not None:
-        f=make_features(raw);model.fit(f[FEATURES],f.units)
+    fit(model,raw)
     out=Path(output);out.mkdir(parents=True,exist_ok=True)
     joblib.dump({"model":model,"name":best,"features":FEATURES},out/"model.joblib")
     report={"selected":best,"validation":scores,"test":test,"horizon":horizon,"series":int(raw.series_id.nunique()),"train_end":str(val_start.date()-pd.Timedelta(days=1)),"validation_start":str(val_start.date()),"test_start":str(test_start.date())}
@@ -64,4 +70,5 @@ def train(csv,output,horizon=30):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--data",required=True);p.add_argument("--output",default="artifacts");p.add_argument("--horizon",type=int,default=30)
-    a=p.parse_args();train(a.data,a.output,a.horizon)
+    p.add_argument('--lstm',action='store_true');p.add_argument('--epochs',type=int,default=15)
+    a=p.parse_args();train(a.data,a.output,a.horizon,a.lstm,a.epochs)
