@@ -21,6 +21,8 @@ from .purchasing import router as purchasing_router
 
 from .auth import router as auth_router, bootstrap_admin, authorize
 
+from .returns import router as returns_router, SaleReturn
+
 Base.metadata.create_all(bind=engine)
 bootstrap_admin()
 
@@ -35,6 +37,7 @@ app.add_middleware(
 
 
 app.include_router(auth_router)
+app.include_router(returns_router)
 app.include_router(inventory_router)
 app.include_router(purchasing_router)
 
@@ -112,6 +115,8 @@ def dashboard(db: Session = Depends(get_db)):
     start = now - timedelta(days=7)
     sale_count = db.scalar(select(func.count(Sale.id))) or 0
     revenue = db.scalar(select(func.sum(Sale.total))) or Decimal(0)
+    refunds = db.scalar(select(func.sum(SaleReturn.amount))) or Decimal(0)
+    revenue -= refunds
     product_count = db.scalar(select(func.count(Product.id))) or 0
     low_stock = db.scalars(select(Product).where(Product.stock <= Product.reorder_level).order_by(Product.stock)).all()
     sales = db.scalars(select(Sale).where(Sale.created_at >= start)).all()
@@ -120,6 +125,8 @@ def dashboard(db: Session = Depends(get_db)):
         key = sale.created_at.date().isoformat()
         by_day[key]["revenue"] += float(sale.total)
         by_day[key]["orders"] += 1
+    for refund in db.scalars(select(SaleReturn).where(SaleReturn.created_at >= start)).all():
+        by_day[refund.created_at.date().isoformat()]['revenue'] -= float(refund.amount)
     chart = [{"date": (now.date() - timedelta(days=i)).isoformat(), **by_day[(now.date() - timedelta(days=i)).isoformat()]} for i in range(6, -1, -1)]
     return {
         "revenue": float(revenue),
