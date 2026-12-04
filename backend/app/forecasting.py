@@ -61,6 +61,25 @@ def results(db:Session=Depends(get_db)):
             if day>=date.today(): grouped[pid].append({"date":day.isoformat(),"units":units})
     except (KeyError,ValueError):
         raise HTTPException(422,"Invalid forecast data")
+    calibration=defaultdict(dict)
+    path=artifact_dir()/"residuals.csv"
+    if path.is_file():
+        try:
+            with path.open(newline="") as stream:
+                for row in csv.DictReader(stream):
+                    sid=row["series_id"]
+                    if not sid.startswith("pos:") or row["model"]!=report["selected"]:
+                        raise ValueError("Calibration source or model mismatch")
+                    lead_days=int(row["lead_days"])
+                    origin=date.fromisoformat(row["origin"])
+                    error=float(row["error"])
+                    if not 1<=lead_days<=30 or not math.isfinite(error) or origin+timedelta(days=lead_days)>=date.today():
+                        raise ValueError("Invalid calibration window")
+                    key=(int(sid.split(":")[1]),lead_days)
+                    if origin in calibration[key]: raise ValueError("Duplicate calibration origin")
+                    calibration[key][origin]=error
+        except (OSError,KeyError,ValueError):
+            raise HTTPException(422,"Invalid POS calibration artifacts")
     output=[]
     for pid,days in grouped.items():
         p=db.get(Product,pid)
@@ -70,6 +89,15 @@ def results(db:Session=Depends(get_db)):
         pending=db.scalar(select(func.sum(Purchase.quantity)).where(Purchase.product_id==pid,Purchase.status=="pending")) or 0
         lead=db.scalar(select(func.max(Supplier.lead_days)).join(Purchase,Purchase.supplier_id==Supplier.id).where(Purchase.product_id==pid))
         demand=sum(d["units"] for d in days[:lead]) if lead and len(days)>=lead and days[0]["date"]==date.today().isoformat() and all(date.fromisoformat(d["date"])==date.today()+timedelta(days=i) for i,d in enumerate(days[:lead])) else None
-        reorder=math.ceil(demand)+p.reorder_level if demand is not None else None
-        output.append({"id":pid,"name":p.name,"stock":p.stock,"incoming":pending,"lead_days":lead,"forecast":days,"reorder_point":reorder,"suggested_order":max(0,reorder-p.stock-pending) if reorder is not None else None})
+        samples=calibration.get((pid,lead),{})
+        origins=sorted(samples)
+        nonoverlap=all((b-a).days>=lead for a,b in zip(origins,origins[1:])) if lead else False
+        calibrated=demand is not None and len(samples)>=20 and nonoverlap
+        safety=p.reorder_level
+        if calibrated:
+            errors=sorted(samples.values())
+            q=errors[math.ceil(.95*(len(errors)-1))]
+            safety=max(0,math.ceil(max(demand,demand+q))-math.ceil(demand))
+        reorder=math.ceil(demand)+safety if demand is not None else None
+        output.append({"id":pid,"name":p.name,"stock":p.stock,"incoming":pending,"lead_days":lead,"forecast":days,"reorder_point":reorder,"expected_demand":demand,"safety_stock":safety if demand is not None else None,"risk_method":"empirical" if calibrated else "configured_buffer" if demand is not None else "unavailable","calibration_windows":len(samples),"suggested_order":max(0,reorder-p.stock-pending) if reorder is not None else None})
     return {"metrics":report,"products":output}
