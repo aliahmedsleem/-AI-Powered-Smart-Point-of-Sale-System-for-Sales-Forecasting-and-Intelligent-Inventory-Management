@@ -11,6 +11,11 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 }
 
 export const api={
+ suppliers:()=>request<{id:number;name:string;phone:string;lead_days:number}[]>('/api/purchasing/suppliers'),
+ addSupplier:(data:{name:string;phone:string;lead_days:number})=>request<unknown>('/api/purchasing/suppliers',{method:'POST',body:JSON.stringify(data)}),
+ purchaseOrders:()=>request<{id:number;supplier_id:number;product_id:number;quantity:number;unit_cost:number;status:string;created_at:string}[]>('/api/purchasing/orders'),
+ addPurchase:(data:{supplier_id:number;product_id:number;quantity:number;unit_cost:number})=>request<unknown>('/api/purchasing/orders',{method:'POST',body:JSON.stringify(data)}),
+ receivePurchase:(id:number)=>request<unknown>('/api/purchasing/orders/'+id+'/receive',{method:'POST'}),
   movements:()=>request<{id:number;product_id:number;quantity:number;reason:string;created_at:string}[]>('/api/inventory/movements'),
   adjustStock:(id:number,quantity:number,reason:string)=>request<unknown>('/api/inventory/'+id+'/adjust',{method:'POST',body:JSON.stringify({quantity,reason})}),
   dashboard:()=>request<Dashboard>('/api/dashboard'),
