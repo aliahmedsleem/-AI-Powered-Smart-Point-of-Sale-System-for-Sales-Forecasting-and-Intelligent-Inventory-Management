@@ -11,6 +11,8 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 }
 
 export const api={
+  movements:()=>request<{id:number;product_id:number;quantity:number;reason:string;created_at:string}[]>('/api/inventory/movements'),
+  adjustStock:(id:number,quantity:number,reason:string)=>request<unknown>('/api/inventory/'+id+'/adjust',{method:'POST',body:JSON.stringify({quantity,reason})}),
   dashboard:()=>request<Dashboard>('/api/dashboard'),
   products:()=>request<Product[]>('/api/products'),
   sales:()=>request<Sale[]>('/api/sales'),
