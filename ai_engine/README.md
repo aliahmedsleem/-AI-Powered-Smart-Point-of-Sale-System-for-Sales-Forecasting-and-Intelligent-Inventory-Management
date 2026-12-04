@@ -1,7 +1,17 @@
-# Demand Forecasting Engine
+# Aster POS forecasting engine
 
-This directory is reserved for training and evaluation of demand forecasting models (seasonal naive baseline, Random Forest, XGBoost and LSTM experiments).
+Official source: https://www.kaggle.com/competitions/m5-forecasting-accuracy/data
 
-**Data integrity rules:** use chronological train/validation/test splits; never use future leakage; report MAE, RMSE, WAPE and bias. Models must not return fabricated forecasts. Prediction endpoints remain disabled until the evaluation and persistence pipeline has been implemented and validated.
+Download sales_train_evaluation.csv and calendar.csv under the competition terms. Do not commit raw datasets or model binaries.
 
-Required eventual fields: `date`, `product_id`, `quantity_sold`; recommended covariates: `price`, `promotion`, `stockout`, `holiday`, and `store_id`.
+From ai_engine:
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe prepare_m5.py --sales data/sales_train_evaluation.csv --calendar data/calendar.csv --limit 100
+.\.venv\Scripts\python.exe train.py --data data/daily_sales.csv
+.\.venv\Scripts\python.exe predict.py --data data/daily_sales.csv --horizon 30
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Models: seasonal naive, Random Forest, XGBoost. LSTM is planned. Model selection uses chronological validation MAE; the final test is separate and recursive, without future actual demand. The selected model is then refit on all available history for deployment. Metrics: MAE, RMSE, WAPE (fraction), bias. Default first 100 series are a development subset, not a representative full benchmark. M5 product IDs are not automatically mapped to POS products. No actual training results have been generated yet.
