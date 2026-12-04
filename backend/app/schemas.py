@@ -44,3 +44,13 @@ class SaleOut(BaseModel):
     total: Decimal
     payment_method: str
     items: list[SaleItemOut]
+
+
+class ProductUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    sku: str = Field(min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=180)
+    category: str = Field(min_length=1, max_length=100)
+    price: Decimal = Field(ge=0, decimal_places=2)
+    cost: Decimal = Field(ge=0, decimal_places=2)
+    reorder_level: int = Field(ge=0)
