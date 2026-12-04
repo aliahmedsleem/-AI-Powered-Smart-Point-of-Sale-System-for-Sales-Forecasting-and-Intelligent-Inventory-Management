@@ -3,7 +3,7 @@ import StockMovements from './StockMovements'
 import {useCallback,useEffect,useMemo,useState} from 'react'
 import {Activity,ArrowDownToLine,ArrowRight,BarChart3,Bell,Box,CalendarDays,ChevronDown,ChevronRight,CircleHelp,ClipboardList,CreditCard,LayoutDashboard,Menu,Minus,Package,PackageCheck,Plus,Search,Settings2,ShoppingBag,ShoppingCart,Sparkles,TrendingUp,TriangleAlert,Wallet,WifiOff,X,CheckCircle2,RefreshCcw} from 'lucide-react'
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts'
-import {api,type Dashboard,type Product,type Sale} from './api'
+import {api,getSession,type Session,type Dashboard,type Product,type Sale} from './api'
 
 type Page='purchasing'|'dashboard'|'pos'|'inventory'|'analytics'|'forecast'|'sales'|'settings'
 type CartItem={product:Product;quantity:number}
@@ -19,8 +19,8 @@ const demoProducts:Product[]=[
 const demoChart=[{date:'2026-11-28',revenue:1820,orders:32},{date:'2026-11-29',revenue:2400,orders:41},{date:'2026-11-30',revenue:1970,orders:36},{date:'2026-12-01',revenue:3100,orders:52},{date:'2026-12-02',revenue:2560,orders:44},{date:'2026-12-03',revenue:3590,orders:61},{date:'2026-12-04',revenue:3220,orders:55}]
 const demoDashboard:Dashboard={revenue:18660,orders:321,products:6,low_stock_count:2,low_stock:demoProducts.filter(p=>p.stock<=p.reorder_level),sales_chart:demoChart,is_demo:true}
 function IconBox({children,tone='blue'}:{children:React.ReactNode;tone?:string}){return <span className={'stat-icon '+tone}>{children}</span>}
-function App(){
- const [page,setPage]=useState<Page>('dashboard')
+function Workspace({session,onLogout}:{session:Session;onLogout:()=>void}){
+ const [page,setPage]=useState<Page>(session.role==='cashier'?'pos':session.role==='inventory'?'inventory':'dashboard')
  const [products,setProducts]=useState<Product[]>([])
  const [dashboard,setDashboard]=useState<Dashboard|null>(null)
  const [sales,setSales]=useState<Sale[]>([])
@@ -42,7 +42,7 @@ function App(){
    const catalog=result[1].status==='fulfilled'?result[1].value:null
    const history=result[2].status==='fulfilled'?result[2].value:null
    setDashboard(dash);setProducts(catalog??[]);setSales(history??[])
-   setPreview(dash===null||catalog===null)
+   setPreview(catalog===null)
    setForecastStatus(result[3].status==='fulfilled'?result[3].value.message:'Forecasting service unavailable.')
    setBusy(false)
  },[])
@@ -55,7 +55,8 @@ function App(){
  const changeQty=(id:number,delta:number)=>setCart(current=>current.map(row=>row.product.id===id?{...row,quantity:Math.min(row.product.stock,row.quantity+delta)}:row).filter(row=>row.quantity>0))
  const checkout=async()=>{if(!cart.length||preview||submitting)return;setSubmitting(true);try{const sale=await api.checkout(cart.map(row=>({product_id:row.product.id,quantity:row.quantity})),payment);setCart([]);notify('Sale #'+sale.id+' completed successfully.');void load()}catch(error){notify(error instanceof Error?error.message:'Checkout failed')}finally{setSubmitting(false)}}
  const createProduct=async(e:React.FormEvent)=>{e.preventDefault();if(preview){notify('Connect to the backend to create products.');return}try{await api.createProduct({sku:productForm.sku,name:productForm.name,category:productForm.category,price:Number(productForm.price),cost:Number(productForm.cost),stock:Number(productForm.stock),reorder_level:Number(productForm.reorder_level)});notify('Product created successfully.');setProductForm({sku:'',name:'',category:'General',price:'',cost:'0',stock:'0',reorder_level:'10'});void load()}catch(error){notify(error instanceof Error?error.message:'Could not add product')}}
- const nav:(Page|string)[][]=[['dashboard','Dashboard'],['pos','Point of Sale'],['inventory','Inventory'],['purchasing','Purchasing'],['sales','Sales History'],['analytics','Analytics'],['forecast','AI Forecasting']]
+ const allowed:Record<string,string[]>={admin:['dashboard','pos','inventory','purchasing','sales','analytics','forecast'],manager:['dashboard','pos','inventory','purchasing','sales','analytics','forecast'],cashier:['pos','sales'],inventory:['inventory','purchasing'],analyst:['dashboard','sales','analytics','forecast']}
+ const nav:(Page|string)[][]=[['dashboard','Dashboard'],['pos','Point of Sale'],['inventory','Inventory'],['purchasing','Purchasing'],['sales','Sales History'],['analytics','Analytics'],['forecast','AI Forecasting']].filter(([id])=>allowed[session.role]?.includes(id))
  const icon=(id:string)=>({dashboard:<LayoutDashboard size={18}/>,pos:<ShoppingCart size={18}/>,purchasing:<PackageCheck size={18}/>,inventory:<Package size={18}/>,sales:<ClipboardList size={18}/>,analytics:<BarChart3 size={18}/>,forecast:<Sparkles size={18}/>,settings:<Settings2 size={18}/>}[id])
  const navigate=(next:Page)=>{setPage(next);setMenu(false);setSearch('')}
  return <div className="app-shell">
@@ -69,7 +70,7 @@ function App(){
      <div className="sidebar-bottom"><div className="support"><CircleHelp size={22}/><div><strong>Need assistance?</strong><br/>Review documentation</div></div></div>
    </aside>
    <main className="main-area">
-     <header className="topbar"><div style={{display:'flex',alignItems:'center',gap:12}}><button className="icon-button mobile-menu" onClick={()=>setMenu(!menu)} aria-label="Open navigation"><Menu size={20}/></button><div className="crumb">Workspace <ChevronRight size={14}/> <strong>{nav.find(([id])=>id===page)?.[1]??'Settings'}</strong></div></div><div className="top-actions"><button className="icon-button" title="Refresh data" aria-label="Refresh data" onClick={()=>void load()}><RefreshCcw size={17}/></button><button className="icon-button" title="Notifications" aria-label="Notifications" onClick={()=>navigate('inventory')}><Bell size={17}/>{displayDashboard&&displayDashboard.low_stock_count>0&&<span style={{position:'absolute',right:8,top:7,width:7,height:7,borderRadius:'50%',background:'#f59e0b'}}/>}</button><div className="avatar" aria-label="Workspace user">AP</div><ChevronDown size={15} color="#8fa0b9"/></div></header>
+     <header className="topbar"><div style={{display:'flex',alignItems:'center',gap:12}}><button className="icon-button mobile-menu" onClick={()=>setMenu(!menu)} aria-label="Open navigation"><Menu size={20}/></button><div className="crumb">Workspace <ChevronRight size={14}/> <strong>{nav.find(([id])=>id===page)?.[1]??'Settings'}</strong></div></div><div className="top-actions"><button className="icon-button" title="Refresh data" aria-label="Refresh data" onClick={()=>void load()}><RefreshCcw size={17}/></button><button className="icon-button" title="Notifications" aria-label="Notifications" onClick={()=>navigate('inventory')}><Bell size={17}/>{displayDashboard&&displayDashboard.low_stock_count>0&&<span style={{position:'absolute',right:8,top:7,width:7,height:7,borderRadius:'50%',background:'#f59e0b'}}/>}</button><button className="btn" onClick={onLogout}>Sign out</button><div className="avatar" aria-label={session.username}>{session.username.slice(0,2).toUpperCase()}</div><ChevronDown size={15} color="#8fa0b9"/></div></header>
      <div className="workspace">
        {preview&&<div className="note-banner"><WifiOff size={17}/> <span><strong>Sample preview</strong> — Backend is unavailable. All displayed data is illustrative, and checkout is disabled. Start the API to work with real records.</span></div>}
        {busy&&<div className="note-banner"><RefreshCcw size={16}/> Syncing workspace data…</div>}
@@ -102,5 +103,12 @@ function App(){
    </main>
    {message&&<div className="toast" role="status">{message}</div>}
  </div>
+}
+function App(){
+ const [session,setSession]=useState<Session|null>(getSession)
+ const [username,setUsername]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ useEffect(()=>{if(session)void api.me().catch(()=>{sessionStorage.removeItem('pos-session');setSession(null)})},[session])
+ if(session)return <Workspace session={session} onLogout={()=>{sessionStorage.removeItem('pos-session');setSession(null)}}/>
+ return <main className="login-shell"><section className="login-intro"><div className="brand"><span className="brand-mark"><Activity size={22}/></span>aster.pos</div><h1>Intelligent retail.<br/>Simplified operations.</h1><p>Manage sales, inventory and purchasing in one workspace.</p></section><section className="login-side"><form className="surface panel form login-form" onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setError('');try{const s=await api.login(username,password);sessionStorage.setItem('pos-session',JSON.stringify(s));setSession(s)}catch(e){setError(e instanceof Error?e.message:'Login failed')}finally{setBusy(false)}}}><div className="eyebrow">SECURE WORKSPACE</div><h1>Welcome back</h1><p className="subtitle">Sign in to your retail workspace.</p><label>Username<input autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" style={{color:'#991b1b'}}>{error}</p>}<button className="btn btn-primary full" disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form></section></main>
 }
 export default App
