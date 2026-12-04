@@ -13,6 +13,8 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 }
 
 export const api={
+ forecastResults:()=>request<{metrics:{selected:string;test:{MAE:number;WAPE:number|null}};products:{id:number;name:string;stock:number;incoming:number;lead_days:number|null;reorder_point:number|null;suggested_order:number|null;forecast:{date:string;units:number}[]}[]}>('/api/forecasts/results'),
+ exportHistory:async()=>{const r=await fetch(BASE+'/api/forecasts/export',{headers:{Authorization:'Bearer '+getSession()?.token}});if(!r.ok)throw new Error('Export failed');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='pos_sales.csv';a.click();URL.revokeObjectURL(url)},
  returns:(id:number)=>request<{id:number;product_id:number;quantity:number;amount:number;reason:string}[]>('/api/sales/'+id+'/returns'),
  returnItem:(id:number,data:{product_id:number;quantity:number;reason:string})=>request<unknown>('/api/sales/'+id+'/returns',{method:'POST',body:JSON.stringify(data)}),
  users:()=>request<{id:number;username:string;role:string}[]>('/api/auth/users'),
