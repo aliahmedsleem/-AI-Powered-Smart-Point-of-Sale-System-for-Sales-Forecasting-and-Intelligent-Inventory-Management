@@ -26,7 +26,9 @@ class MovementOut(BaseModel):
     reason: str
     created_at: datetime
 
-router = APIRouter(prefix="/api/inventory", tags=["inventory"])
+from .auth import authorize
+
+router = APIRouter(dependencies=[Depends(authorize("admin","manager","inventory"))], prefix="/api/inventory", tags=["inventory"])
 
 @router.post("/{product_id}/adjust", response_model=MovementOut, status_code=201)
 def adjust(product_id: int, payload: Adjustment, db: Session = Depends(get_db)):
