@@ -36,7 +36,9 @@ class PurchaseInput(BaseModel):
     quantity: int = Field(gt=0,le=1000000)
     unit_cost: Decimal = Field(ge=0,max_digits=12,decimal_places=2)
 
-router = APIRouter(prefix="/api/purchasing",tags=["purchasing"])
+from .auth import authorize
+
+router = APIRouter(dependencies=[Depends(authorize("admin","manager","inventory"))], prefix="/api/purchasing",tags=["purchasing"])
 
 def supplier_data(s):
     return dict(id=s.id,name=s.name,phone=s.phone,lead_days=s.lead_days)
