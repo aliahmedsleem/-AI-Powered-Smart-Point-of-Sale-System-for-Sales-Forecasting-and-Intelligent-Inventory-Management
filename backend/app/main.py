@@ -38,6 +38,8 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(returns_router)
+from .forecasting import router as forecasting_router
+app.include_router(forecasting_router)
 app.include_router(inventory_router)
 app.include_router(purchasing_router)
 
@@ -139,9 +141,3 @@ def dashboard(db: Session = Depends(get_db)):
     }
 
 
-@app.get("/api/forecasts/status")
-def forecast_status():
-    return {
-        "available": False,
-        "message": "Forecast models have not been trained yet. Import sufficient sales history and run the training pipeline.",
-    }
