@@ -18,3 +18,5 @@
 .forecast-method.calibrated{background:#dcfce7;color:#166534}
 .forecast-windows{display:block;color:#64748b;margin-top:4px}
 @media(max-width:600px){.forecast-summary{grid-template-columns:1fr}.forecast-filters>*{width:100%}}
+
+.camera-barcode{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}.camera-barcode small{color:#64748b;font-size:12px;overflow-wrap:anywhere}.camera-barcode button[aria-pressed=true]{border-color:#0d9488;color:#0f766e;background:#f0fdfa}
