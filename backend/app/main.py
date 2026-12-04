@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
 from .models import Product, Sale, SaleItem
-from .schemas import CheckoutRequest, ProductCreate, ProductOut, SaleOut
+from .schemas import CheckoutRequest, ProductCreate, ProductUpdate, ProductOut, SaleOut
 
 from .inventory import router as inventory_router, StockMovement
 
@@ -31,7 +31,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:5173").split(","),
     allow_credentials=True,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["*"],
 )
 
@@ -141,3 +141,18 @@ def dashboard(db: Session = Depends(get_db)):
     }
 
 
+
+@app.put("/api/products/{product_id}", dependencies=[Depends(authorize("admin","manager","inventory"))], response_model=ProductOut)
+def edit_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db)):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    for key, value in payload.model_dump().items():
+        setattr(product, key, value)
+    try:
+        db.commit()
+        db.refresh(product)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "SKU already exists")
+    return product
