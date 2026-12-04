@@ -101,3 +101,24 @@ def results(db:Session=Depends(get_db)):
         reorder=math.ceil(demand)+safety if demand is not None else None
         output.append({"id":pid,"name":p.name,"stock":p.stock,"incoming":pending,"lead_days":lead,"forecast":days,"reorder_point":reorder,"expected_demand":demand,"safety_stock":safety if demand is not None else None,"risk_method":"empirical" if calibrated else "configured_buffer" if demand is not None else "unavailable","calibration_windows":len(samples),"suggested_order":max(0,reorder-p.stock-pending) if reorder is not None else None})
     return {"metrics":report,"products":output}
+
+@router.get("/benchmark")
+def benchmark():
+    root=Path(os.getenv("POS_BENCHMARK_DIR","benchmark_artifacts"))
+    try:
+        report=json.loads((root/"metrics.json").read_text())
+    except (OSError,ValueError):
+        raise HTTPException(404,"Academic benchmark not published")
+    import math
+    try:
+        if report["selected"] not in report["validation"] or report["selected"] not in report["test_all"]:
+            raise ValueError()
+        for scores in (report["validation"],report["test_all"]):
+            for m in scores.values():
+                for key in ("MAE","RMSE","WAPE","bias"):
+                    if m[key] is None and key=="WAPE": continue
+                    if not math.isfinite(m[key]) or (key!="bias" and m[key]<0): raise ValueError()
+        if report["series"]<1 or report["horizon"] not in (7,14,30): raise ValueError()
+    except (KeyError,TypeError,ValueError):
+        raise HTTPException(422,"Invalid benchmark report")
+    return {"scope":"academic","dataset":"M5","metrics":report}
