@@ -1,3 +1,4 @@
+import Forecasting from './Forecasting'
 import Receipt from './Receipt'
 import UserManagement from './UserManagement'
 import Purchasing from './Purchasing'
@@ -35,7 +36,7 @@ function Workspace({session,onLogout}:{session:Session;onLogout:()=>void}){
  const [cart,setCart]=useState<CartItem[]>([])
  const [search,setSearch]=useState('')
  const [payment,setPayment]=useState<'cash'|'card'>('cash')
- const [forecastStatus,setForecastStatus]=useState('Checking forecasting engine…')
+ 
  const [productForm,setProductForm]=useState({sku:'',name:'',category:'General',price:'',cost:'0',stock:'0',reorder_level:'10'})
  const notify=(value:string)=>{setMessage(value);window.setTimeout(()=>setMessage(''),4500)}
  const load=useCallback(async()=>{
@@ -46,7 +47,7 @@ function Workspace({session,onLogout}:{session:Session;onLogout:()=>void}){
    const history=result[2].status==='fulfilled'?result[2].value:null
    setDashboard(dash);setProducts(catalog??[]);setSales(history??[])
    setPreview(catalog===null)
-   setForecastStatus(result[3].status==='fulfilled'?result[3].value.message:'Forecasting service unavailable.')
+   
    setBusy(false)
  },[])
  useEffect(()=>{void load()},[load])
@@ -101,7 +102,7 @@ function Workspace({session,onLogout}:{session:Session;onLogout:()=>void}){
        {receipt&&<Receipt sale={receipt} canReturn={['admin','manager'].includes(session.role)} onClose={()=>setReceipt(null)} onUpdated={()=>void load()}/>}
        {page==='sales'&&<><div className="headline"><div><div className="eyebrow">TRANSACTION RECORDS</div><h1>Sales history</h1><p className="subtitle">Review your recent completed orders.</p></div><button className="btn btn-primary" onClick={()=>navigate('pos')}><Plus/>New sale</button></div><section className="surface panel"><div className="table-container"><table><thead><tr><th>Order</th><th>Date</th><th>Items</th><th>Payment</th><th>Total</th></tr></thead><tbody>{sales.map(s=><tr key={s.id}><td className="product-name">#{s.id}</td><td>{new Date(s.created_at).toLocaleString()}</td><td>{s.items.reduce((sum,row)=>sum+row.quantity,0)}</td><td>{s.payment_method}</td><td>{money(s.total)} <button className="btn" onClick={()=>setReceipt(s)}>Receipt</button></td></tr>)}</tbody></table>{!sales.length&&<div className="empty"><ClipboardList size={30}/>No recorded transactions yet.</div>}</div></section></>}
        {page==='analytics'&&<><div className="headline"><div><div className="eyebrow">BUSINESS INTELLIGENCE</div><h1>Sales analytics</h1><p className="subtitle">Understand revenue trends and store performance.</p></div></div><div className="stat-grid"><div className="surface stat"><div className="stat-head">Revenue<IconBox><Wallet size={18}/></IconBox></div><div className="stat-value">{money(displayDashboard?.revenue??0)}</div></div><div className="surface stat"><div className="stat-head">Orders<IconBox tone="green"><ShoppingBag size={18}/></IconBox></div><div className="stat-value">{displayDashboard?.orders??0}</div></div><div className="surface stat"><div className="stat-head">Average order value<IconBox tone="purple"><TrendingUp size={18}/></IconBox></div><div className="stat-value">{money((displayDashboard?.revenue??0)/Math.max(displayDashboard?.orders??0,1))}</div></div><div className="surface stat"><div className="stat-head">Products<IconBox tone="orange"><PackageCheck size={18}/></IconBox></div><div className="stat-value">{displayDashboard?.products??0}</div></div></div><section className="surface panel" style={{marginTop:18}}><div className="panel-head"><div><h2>Daily revenue</h2><p>Past seven days</p></div></div><div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={displayDashboard?.sales_chart??[]} margin={{top:5,right:5,left:-24,bottom:5}}><CartesianGrid vertical={false} stroke="#edf1f7"/><XAxis dataKey="date" tickFormatter={(v:string)=>v.slice(5)} axisLine={false} tickLine={false}/><YAxis axisLine={false} tickLine={false}/><Tooltip/><Area type="monotone" dataKey="revenue" stroke="#2563eb" fill="#dce9ff" strokeWidth={3}/></AreaChart></ResponsiveContainer></div></section></>}
-       {page==='forecast'&&<><div className="headline"><div><div className="eyebrow">PREDICTIVE INTELLIGENCE</div><h1>AI sales forecasting</h1><p className="subtitle">Turn real sales history into meaningful demand predictions.</p></div></div><section className="surface panel"><div className="forecast-placeholder" style={{minHeight:340}}><div className="forecast-icon"><Sparkles size={26}/></div><h3>Forecasting requires a trained model</h3><p>{forecastStatus} Real forecasts will appear here only after validation.</p><div className="note-banner" style={{margin:'12px 0 0',maxWidth:460,textAlign:'left'}}>No invented predictions or model accuracy metrics are shown. Training work is a separate implementation milestone.</div></div></section></>}
+       {page==='forecast'&&<Forecasting/>}
        {page==='users'&&session.role==='admin'&&<UserManagement/>}
        {page==='settings'&&<><div className="headline"><div><div className="eyebrow">PREFERENCES</div><h1>Workspace settings</h1><p className="subtitle">System status and environment information.</p></div></div><section className="surface panel"><div className="panel-head"><div><h2>API connection</h2><p>Current runtime status</p></div></div><div className="note-banner">{preview?<WifiOff size={17}/>:<CheckCircle2 size={17}/>} {preview?'Backend unreachable — preview enabled':'Connected to backend — using database records'}</div><button className="btn" onClick={()=>void load()}><RefreshCcw/>Refresh connection</button><p className="muted" style={{marginTop:18}}>Aster POS v0.1 · Foundation release. Authentication, roles, and currency configuration will be added before production.</p></section></>}
      </div>
