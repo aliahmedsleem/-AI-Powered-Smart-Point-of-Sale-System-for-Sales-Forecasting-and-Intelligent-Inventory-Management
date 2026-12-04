@@ -13,6 +13,8 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 }
 
 export const api={
+ users:()=>request<{id:number;username:string;role:string}[]>('/api/auth/users'),
+ resetPassword:(id:number,password:string)=>request<unknown>('/api/auth/users/'+id+'/password',{method:'POST',body:JSON.stringify({password})}),
  login:(username:string,password:string)=>request<Session>('/api/auth/login',{method:'POST',body:JSON.stringify({username,password})}),
  me:()=>request<{username:string;role:string}>('/api/auth/me'),
  addUser:(data:{username:string;password:string;role:string})=>request<unknown>('/api/auth/users',{method:'POST',body:JSON.stringify(data)}),
