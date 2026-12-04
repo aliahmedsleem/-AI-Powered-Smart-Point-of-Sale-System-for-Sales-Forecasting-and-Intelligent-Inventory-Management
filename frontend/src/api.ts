@@ -1,0 +1,20 @@
+export type Product = {id:number;sku:string;name:string;category:string;price:number;cost:number;stock:number;reorder_level:number}
+export type Sale = {id:number;created_at:string;total:number;payment_method:string;items:{product_id:number;product_name:string;quantity:number;unit_price:number;line_total:number}[]}
+export type Dashboard = {revenue:number;orders:number;products:number;low_stock_count:number;low_stock:{id:number;name:string;sku:string;stock:number;reorder_level:number}[];sales_chart:{date:string;revenue:number;orders:number}[];is_demo:boolean}
+
+const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+async function request<T>(path:string,init?:RequestInit):Promise<T>{
+  const res=await fetch(BASE+path,{...init,headers:{'Content-Type':'application/json',...init?.headers}})
+  if(!res.ok){let detail='Request failed';try{const payload=await res.json();detail=typeof payload.detail==='string'?payload.detail:detail}catch{}throw new Error(detail)}
+  return res.json() as Promise<T>
+}
+
+export const api={
+  dashboard:()=>request<Dashboard>('/api/dashboard'),
+  products:()=>request<Product[]>('/api/products'),
+  sales:()=>request<Sale[]>('/api/sales'),
+  checkout:(items:{product_id:number;quantity:number}[],payment_method:'cash'|'card')=>request<Sale>('/api/checkout',{method:'POST',body:JSON.stringify({items,payment_method})}),
+  createProduct:(product:Omit<Product,'id'>)=>request<Product>('/api/products',{method:'POST',body:JSON.stringify(product)}),
+  forecastStatus:()=>request<{available:boolean;message:string}>('/api/forecasts/status')
+}
