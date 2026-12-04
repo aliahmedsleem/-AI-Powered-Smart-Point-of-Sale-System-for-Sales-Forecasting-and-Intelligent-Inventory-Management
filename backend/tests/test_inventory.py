@@ -2,6 +2,8 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.main import app
 client = TestClient(app)
+from app.auth import current_user, User
+app.dependency_overrides[current_user] = lambda: User(id=1, username='test', role='admin')
 
 def test_adjustment():
     p = client.post("/api/products", json={"sku":str(uuid4()),"name":"Inventory test","price":10,"stock":2}).json()
