@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -70,7 +70,10 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
         product = by_id[product_id]
         if product.stock < quantity:
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {product.name}")
-        product.stock -= quantity
+        changed = db.execute(update(Product).where(Product.id == product_id, Product.stock >= quantity).values(stock=Product.stock - quantity))
+        if changed.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=f'Insufficient stock for {product.name}')
         line_total = product.price * quantity
         sale.total += line_total
         sale.items.append(SaleItem(
