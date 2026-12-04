@@ -2,6 +2,7 @@ import os, hashlib, hmac, secrets, time, base64, json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import String, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column, Session
 from .database import Base, get_db, SessionLocal
 
@@ -25,7 +26,7 @@ def verify(password, stored):
     return hmac.compare_digest(actual,digest)
 
 def token(user):
-    body=base64.urlsafe_b64encode(json.dumps({"sub":user.id,"exp":int(time.time())+28800}).encode()).decode()
+    body=base64.urlsafe_b64encode(json.dumps({"sub":user.id,"exp":int(time.time())+28800,"ver":hashlib.sha256(user.password_hash.encode()).hexdigest()}).encode()).decode()
     return body+"."+hmac.new(SECRET.encode(),body.encode(),hashlib.sha256).hexdigest()
 
 def current_user(request:Request,db:Session=Depends(get_db)):
@@ -37,7 +38,7 @@ def current_user(request:Request,db:Session=Depends(get_db)):
         data=json.loads(base64.urlsafe_b64decode(body))
         if data["exp"]<=time.time(): raise ValueError()
         user=db.get(User,data["sub"])
-        if not user: raise ValueError()
+        if not user or data.get('ver')!=hashlib.sha256(user.password_hash.encode()).hexdigest(): raise ValueError()
         return user
     except (ValueError,KeyError,TypeError):
         raise HTTPException(401,"Authentication required")
@@ -76,7 +77,11 @@ def create_user(data:NewUser,db:Session=Depends(get_db),admin:User=Depends(autho
     if db.scalar(select(User).where(User.username==name)): raise HTTPException(409,"Username exists")
     user=User(username=name,password_hash=hash_password(data.password),role=data.role)
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,'Username exists')
     return {"username":name,"role":data.role}
 
 def bootstrap_admin():
@@ -87,3 +92,18 @@ def bootstrap_admin():
         if not db.scalar(select(User).where(User.role=="admin")):
             db.add(User(username="admin",password_hash=hash_password(password),role="admin"))
             db.commit()
+
+@router.get("/users")
+def list_users(db:Session=Depends(get_db),admin:User=Depends(authorize("admin"))):
+    return [{"id":u.id,"username":u.username,"role":u.role} for u in db.scalars(select(User).order_by(User.username)).all()]
+
+class PasswordReset(BaseModel):
+    password:str=Field(min_length=12,max_length=256)
+
+@router.post("/users/{user_id}/password")
+def reset_password(user_id:int,data:PasswordReset,db:Session=Depends(get_db),admin:User=Depends(authorize("admin"))):
+    user=db.get(User,user_id)
+    if not user: raise HTTPException(404,"User not found")
+    user.password_hash=hash_password(data.password)
+    db.commit()
+    return {"status":"updated"}
