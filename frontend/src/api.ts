@@ -15,7 +15,9 @@ async function request<T>(path:string,init?:RequestInit):Promise<T>{
 export type ForecastMetrics={MAE:number;WAPE:number|null;RMSE?:number;bias?:number}
 export type ForecastProduct={id:number;name:string;stock:number;incoming:number;lead_days:number|null;reorder_point:number|null;suggested_order:number|null;expected_demand?:number|null;safety_stock?:number|null;risk_method?:'empirical'|'configured_buffer'|'unavailable';calibration_windows?:number;forecast:{date:string;units:number}[]}
 export type ForecastResults={metrics:{selected:string;test:ForecastMetrics;validation?:Record<string,ForecastMetrics>;test_all?:Record<string,ForecastMetrics>};products:ForecastProduct[]}
+export type InventoryPolicy={windows:number;coverage:number;mean_shortage:number;mean_excess:number;mean_target:number}
 export const api={
+ inventoryBenchmark:()=>request<{scope:'academic';metrics:{model:string;lead_days:number;holdout_days:number;fixed_buffer:number;target_coverage:number;policies:Record<string,InventoryPolicy>}}>('/api/forecasts/benchmark/inventory'),
  benchmark:()=>request<{scope:'academic';dataset:string;metrics:{selected:string;series:number;horizon:number;validation:Record<string,ForecastMetrics>;test_all:Record<string,ForecastMetrics>}}>('/api/forecasts/benchmark'),
  forecastResults:()=>request<ForecastResults>('/api/forecasts/results'),
  exportHistory:async()=>{const r=await fetch(BASE+'/api/forecasts/export',{headers:{Authorization:'Bearer '+getSession()?.token}});if(!r.ok)throw new Error('Export failed');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='pos_sales.csv';a.click();URL.revokeObjectURL(url)},
