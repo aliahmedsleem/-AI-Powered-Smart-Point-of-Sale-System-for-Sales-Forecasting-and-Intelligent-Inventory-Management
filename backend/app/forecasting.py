@@ -122,3 +122,23 @@ def benchmark():
     except (KeyError,TypeError,ValueError):
         raise HTTPException(422,"Invalid benchmark report")
     return {"scope":"academic","dataset":"M5","metrics":report}
+
+@router.get("/benchmark/inventory")
+def inventory_benchmark():
+    import math
+    root=Path(os.getenv("POS_BENCHMARK_DIR","benchmark_artifacts"))
+    try:
+        report=json.loads((root/"inventory_metrics.json").read_text())
+    except (OSError,ValueError):
+        raise HTTPException(404,"Inventory evaluation not published")
+    try:
+        if report["model"]!="tsb" or set(report["policies"])!={"none","fixed","empirical"}:
+            raise ValueError()
+        for m in report["policies"].values():
+            if not 0<=m["coverage"]<=1 or m["windows"]<1: raise ValueError()
+            for key in ("mean_shortage","mean_excess","mean_target"):
+                if not math.isfinite(m[key]) or m[key]<0: raise ValueError()
+        if not 1<=report["lead_days"]<=report["holdout_days"] or report["fixed_buffer"]<0: raise ValueError()
+    except (KeyError,TypeError,ValueError):
+        raise HTTPException(422,"Invalid inventory evaluation")
+    return {"scope":"academic","metrics":report}
