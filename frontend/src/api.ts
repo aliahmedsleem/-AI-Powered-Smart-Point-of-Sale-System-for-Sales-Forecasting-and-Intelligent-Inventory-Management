@@ -17,6 +17,7 @@ export type ForecastProduct={id:number;name:string;stock:number;incoming:number;
 export type ForecastResults={metrics:{selected:string;test:ForecastMetrics;validation?:Record<string,ForecastMetrics>;test_all?:Record<string,ForecastMetrics>};products:ForecastProduct[]}
 export type InventoryPolicy={windows:number;coverage:number;mean_shortage:number;mean_excess:number;mean_target:number}
 export const api={
+ updateProduct:(id:number,product:Omit<Product,'id'|'stock'>)=>request<Product>('/api/products/'+id,{method:'PUT',body:JSON.stringify(product)}),
  inventoryBenchmark:()=>request<{scope:'academic';metrics:{model:string;lead_days:number;holdout_days:number;fixed_buffer:number;target_coverage:number;policies:Record<string,InventoryPolicy>}}>('/api/forecasts/benchmark/inventory'),
  benchmark:()=>request<{scope:'academic';dataset:string;metrics:{selected:string;series:number;horizon:number;validation:Record<string,ForecastMetrics>;test_all:Record<string,ForecastMetrics>}}>('/api/forecasts/benchmark'),
  forecastResults:()=>request<ForecastResults>('/api/forecasts/results'),
