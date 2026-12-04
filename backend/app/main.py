@@ -19,7 +19,10 @@ from .inventory import router as inventory_router, StockMovement
 
 from .purchasing import router as purchasing_router
 
+from .auth import router as auth_router, bootstrap_admin, authorize
+
 Base.metadata.create_all(bind=engine)
+bootstrap_admin()
 
 app = FastAPI(title="Aster Smart POS API", version="0.1.0")
 app.add_middleware(
@@ -31,6 +34,7 @@ app.add_middleware(
 )
 
 
+app.include_router(auth_router)
 app.include_router(inventory_router)
 app.include_router(purchasing_router)
 
@@ -39,12 +43,12 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/api/products", response_model=list[ProductOut])
+@app.get("/api/products", dependencies=[Depends(authorize("admin","manager","cashier","inventory","analyst"))], response_model=list[ProductOut])
 def list_products(db: Session = Depends(get_db)):
     return db.scalars(select(Product).order_by(Product.name)).all()
 
 
-@app.post("/api/products", response_model=ProductOut, status_code=201)
+@app.post("/api/products", dependencies=[Depends(authorize("admin","manager","inventory"))], response_model=ProductOut, status_code=201)
 def create_product(payload: ProductCreate, db: Session = Depends(get_db)):
     product = Product(**payload.model_dump())
     db.add(product)
@@ -57,7 +61,7 @@ def create_product(payload: ProductCreate, db: Session = Depends(get_db)):
     return product
 
 
-@app.post("/api/checkout", response_model=SaleOut, status_code=201)
+@app.post("/api/checkout", dependencies=[Depends(authorize("admin","manager","cashier"))], response_model=SaleOut, status_code=201)
 def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
     grouped = defaultdict(int)
     for item in payload.items:
@@ -97,12 +101,12 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db)):
     return sale
 
 
-@app.get("/api/sales", response_model=list[SaleOut])
+@app.get("/api/sales", dependencies=[Depends(authorize("admin","manager","cashier","analyst"))], response_model=list[SaleOut])
 def list_sales(db: Session = Depends(get_db)):
     return db.scalars(select(Sale).order_by(Sale.created_at.desc()).limit(50)).unique().all()
 
 
-@app.get("/api/dashboard")
+@app.get("/api/dashboard", dependencies=[Depends(authorize("admin","manager","analyst"))])
 def dashboard(db: Session = Depends(get_db)):
     now = datetime.now(timezone.utc)
     start = now - timedelta(days=7)
