@@ -38,7 +38,7 @@ def forecast(name,model,history,calendar,horizon):
         future["units"]=0.
         for col in ("event_name_1","event_name_2"):
             future[col]=c[col] if pd.notna(c[col]) else "None"
-        future["snap"]=future.state_id.map({s:c["snap_"+s] for s in ("CA","TX","WI")})
+        future["snap"]=future.state_id.map({s:c["snap_"+s] for s in ("CA","TX","WI")}).fillna(0)
         combined=pd.concat([h,future],ignore_index=True)
         f=make_features(combined)
         f=f[f.date.eq(date)].copy()
